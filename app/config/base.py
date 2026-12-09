@@ -7,7 +7,7 @@ default: the HTTP settings opt in explicitly, and stdio passes the file it
 resolved.
 """
 
-from typing import Annotated, Any
+import typing
 
 import pydantic
 import pydantic_settings
@@ -16,7 +16,7 @@ from app.integration.atlassian import guard, models
 
 # NoDecode: the env value is a comma-separated string, not JSON, so the
 # settings source must hand it to the validator below untouched.
-KeyList = Annotated[frozenset[str], pydantic_settings.NoDecode]
+KeyList = typing.Annotated[frozenset[str], pydantic_settings.NoDecode]
 
 
 class BaseAtlassianSettings(pydantic_settings.BaseSettings):
@@ -42,14 +42,14 @@ class BaseAtlassianSettings(pydantic_settings.BaseSettings):
 
     @pydantic.field_validator("resource_guard_allowed_jira_projects", mode="before")
     @classmethod
-    def _parse_jira_projects(cls, value: Any) -> frozenset[str]:
+    def _parse_jira_projects(cls, value: typing.Any) -> frozenset[str]:
         return _parse(
             value, models.Product.JIRA, "RESOURCE_GUARD_ALLOWED_JIRA_PROJECTS"
         )
 
     @pydantic.field_validator("resource_guard_allowed_confluence_spaces", mode="before")
     @classmethod
-    def _parse_confluence_spaces(cls, value: Any) -> frozenset[str]:
+    def _parse_confluence_spaces(cls, value: typing.Any) -> frozenset[str]:
         return _parse(
             value,
             models.Product.CONFLUENCE,
@@ -57,7 +57,7 @@ class BaseAtlassianSettings(pydantic_settings.BaseSettings):
         )
 
 
-def _parse(value: Any, product: models.Product, env_var: str) -> frozenset[str]:
+def _parse(value: typing.Any, product: models.Product, env_var: str) -> frozenset[str]:
     if isinstance(value, str):
         return guard.parse_key_list(value, product, env_var=env_var)
     # Already a collection (constructed in code): validate the same way.

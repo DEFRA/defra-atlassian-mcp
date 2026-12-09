@@ -32,8 +32,9 @@ def _imported_modules(source: str) -> set[str]:
     return modules
 
 
-def test_shared_tools_import_nothing_http_only():
-    modules = _imported_modules(_TOOLS.read_text())
+class TestSharedToolImports:
+    def test_shared_tools_import_nothing_http_only(self):
+        modules = _imported_modules(_TOOLS.read_text())
 
-    violations = sorted(m for m in modules if m.startswith(_FORBIDDEN_PREFIXES))
-    assert not violations, violations
+        violations = sorted(m for m in modules if m.startswith(_FORBIDDEN_PREFIXES))
+        assert not violations, violations

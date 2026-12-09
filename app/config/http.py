@@ -1,4 +1,4 @@
-from typing import Literal
+import typing
 
 import pydantic
 import pydantic_settings
@@ -45,7 +45,7 @@ class IdentityConfig(pydantic_settings.BaseSettings):
 
     # A Literal, not a free str: an unrecognised value must fail at startup
     # rather than quietly fall back to trusting the caller-asserted header.
-    rest_auth_mode: Literal["trusted", "token"] = pydantic.Field(
+    rest_auth_mode: typing.Literal["trusted", "token"] = pydantic.Field(
         "trusted", alias="REST_AUTH_MODE"
     )
     trusted_user_header: str = pydantic.Field("X-User-Id", alias="TRUSTED_USER_HEADER")
@@ -95,7 +95,7 @@ class HttpSettings(base.BaseAtlassianSettings):
     # review workflow has real approvals to check against — flipping first
     # denies all traffic. There is deliberately no allow-everything mode, and
     # any other value fails at startup rather than disabling enforcement.
-    resource_guard_mode: Literal["config_list", "allow_list"] = pydantic.Field(
+    resource_guard_mode: typing.Literal["config_list", "allow_list"] = pydantic.Field(
         "config_list", alias="RESOURCE_GUARD_MODE"
     )
 

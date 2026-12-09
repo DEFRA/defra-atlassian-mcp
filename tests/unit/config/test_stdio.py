@@ -152,3 +152,24 @@ class TestSecrecy:
             stdio_config.StdioSettings()  # type: ignore[call-arg]
 
         assert "s3cret-token-value" not in str(exc_info.value)
+
+    def test_the_token_is_not_in_a_missing_field_error(self, monkeypatch):
+        _set(monkeypatch)
+        monkeypatch.delenv("ATLASSIAN_EMAIL")
+
+        with pytest.raises(pydantic.ValidationError) as exc_info:
+            stdio_config.StdioSettings()  # type: ignore[call-arg]
+
+        assert "ATLASSIAN_EMAIL" in str(exc_info.value)
+        assert "s3cret-token-value" not in str(exc_info.value)
+
+    def test_the_token_is_not_in_a_model_level_validation_error(self, monkeypatch):
+        # Valid credentials, empty allowlists: the model validator fails, and
+        # without hide_input_in_errors pydantic echoes the whole input dict.
+        _set(monkeypatch, RESOURCE_GUARD_ALLOWED_JIRA_PROJECTS="")
+
+        with pytest.raises(pydantic.ValidationError) as exc_info:
+            stdio_config.StdioSettings()  # type: ignore[call-arg]
+
+        assert "at least one key" in str(exc_info.value)
+        assert "s3cret-token-value" not in str(exc_info.value)

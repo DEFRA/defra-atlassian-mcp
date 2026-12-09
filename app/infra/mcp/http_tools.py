@@ -5,14 +5,13 @@ import dishka
 import fastmcp
 
 from app.auth import principal as principal_module
-from app.infra.mcp import dishka_inject
-from app.infra.mcp.tools import translate_errors
+from app.infra.mcp import dishka_inject, tools
 from app.integration.atlassian import access_request_service as approvals_module
 from app.integration.atlassian import models as approval_models
 
 
 @dishka_inject.inject
-@translate_errors
+@tools.translate_errors
 async def list_spaces(
     _ctx: fastmcp.Context,
     approvals: dishka.FromDishka[approvals_module.SpaceAccessRequestService],

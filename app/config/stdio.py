@@ -8,27 +8,32 @@ an MCP client launches the server from an arbitrary directory. Process
 environment variables take precedence over the file.
 """
 
-from typing import Literal, Self
+import typing
 
 import pydantic
+import pydantic_settings
 
 from app.config import base
 
 
 class StdioSettings(base.BaseAtlassianSettings):
+    # hide_input_in_errors: a model-level validation error otherwise echoes
+    # the whole settings input, raw API token included, despite SecretStr.
+    model_config = pydantic_settings.SettingsConfigDict(hide_input_in_errors=True)
+
     site_url: pydantic.HttpUrl = pydantic.Field(alias="ATLASSIAN_SITE_URL")
     email: str = pydantic.Field(alias="ATLASSIAN_EMAIL", min_length=3)
     api_token: pydantic.SecretStr = pydantic.Field(alias="ATLASSIAN_API_TOKEN")
     # "classic": basic auth against the site URL. "scoped": basic auth
     # against Atlassian's API gateway, addressed by the site's cloud id,
     # which is looked up from the site URL at startup.
-    api_token_type: Literal["classic", "scoped"] = pydantic.Field(
+    api_token_type: typing.Literal["classic", "scoped"] = pydantic.Field(
         "classic", alias="ATLASSIAN_API_TOKEN_TYPE"
     )
     skip_startup_check: bool = pydantic.Field(
         False, alias="ATLASSIAN_SKIP_STARTUP_CHECK"
     )
-    log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = pydantic.Field(
+    log_level: typing.Literal["DEBUG", "INFO", "WARNING", "ERROR"] = pydantic.Field(
         "INFO", alias="LOG_LEVEL"
     )
 
@@ -50,7 +55,7 @@ class StdioSettings(base.BaseAtlassianSettings):
         return value
 
     @pydantic.model_validator(mode="after")
-    def _require_an_allowlist(self) -> Self:
+    def _require_an_allowlist(self) -> typing.Self:
         if not (
             self.resource_guard_allowed_jira_projects
             or self.resource_guard_allowed_confluence_spaces
