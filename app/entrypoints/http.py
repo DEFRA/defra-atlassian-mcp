@@ -16,6 +16,7 @@ from app.infra.mcp import tools as atlassian_tools
 from app.infra.rest import admin_router, token_router
 from app.infra.rest import approval_router as atlassian_approval_router
 from app.infra.rest import linking_router as atlassian_linking_router
+from app.integration.atlassian import guard as guard_module
 
 logger = logging.getLogger(__name__)
 
@@ -33,6 +34,11 @@ def create_app(
     @contextlib.asynccontextmanager
     async def lifespan(_: fastapi.FastAPI) -> collections.abc.AsyncGenerator[None]:
         async with container:
+            # Dishka builds providers lazily, and nothing else asks for the
+            # static allowlist until the first tool call or admin request.
+            # Resolve it here so a malformed RESOURCE_GUARD_ALLOWED_* value
+            # stops startup instead of failing that first request.
+            await container.get(guard_module.StaticAllowlistSource)
             _.state.dishka_container = container
             yield
 
