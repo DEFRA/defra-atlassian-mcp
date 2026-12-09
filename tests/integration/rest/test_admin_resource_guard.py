@@ -7,6 +7,8 @@ hand-managed allow list to users, independent of the SpaceAccessRequest
 workflow tested in test_admin_access_requests.py.
 """
 
+import pytest
+
 from tests.support import app as test_app
 
 _HEADERS = {"X-User-Id": "reviewer@example.com"}
@@ -61,3 +63,25 @@ class TestGetConfigAllowList:
     def test_is_rejected_without_a_trusted_header(self):
         with test_app.rest_client() as (client, _overrides):
             assert client.get("/admin/resource-guard/allowed-spaces").status_code == 400
+
+
+class TestMalformedAllowListStopsStartup:
+    """The allowlist provider is lazy, so the app lifespan resolves it
+    explicitly: a bad value must fail startup, not the first request."""
+
+    @pytest.mark.parametrize(
+        ("jira", "confluence", "env_var"),
+        [
+            ("FARM,*", "FARM", "RESOURCE_GUARD_ALLOWED_JIRA_PROJECTS"),
+            ("FARM", "FARM,~abc123", "RESOURCE_GUARD_ALLOWED_CONFLUENCE_SPACES"),
+        ],
+    )
+    def test_malformed_list_prevents_startup(self, jira, confluence, env_var):
+        with (
+            pytest.raises(ValueError, match=env_var),
+            test_app.rest_client(
+                resource_guard_allowed_jira_projects=jira,
+                resource_guard_allowed_confluence_spaces=confluence,
+            ),
+        ):
+            pass
