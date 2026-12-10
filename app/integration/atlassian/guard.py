@@ -33,6 +33,14 @@ _KEY_PATTERNS = {
     models.Product.CONFLUENCE: re.compile(r"[A-Za-z0-9]+\Z"),
 }
 
+_KEY_RULES = {
+    models.Product.JIRA: (
+        "A Jira project key is an upper-case letter followed by upper-case "
+        "letters, digits or underscores."
+    ),
+    models.Product.CONFLUENCE: "A Confluence space key is letters and digits only.",
+}
+
 
 class ForbiddenResourceError(Exception):
     """Raised by an AccessPolicy to deny access to a project or space for a
@@ -83,26 +91,51 @@ def parse_key_list(
 
     Whitespace and empty entries are dropped. A wildcard or a malformed key
     is rejected with ValueError rather than silently never matching, so a
-    typo is caught at startup. An empty list is allowed but logged, since a
-    variable left empty by accident locks everyone out of that product.
-    """
-    keys = frozenset(key.strip() for key in value.split(",") if key.strip())
+    typo is caught at startup. An empty list is allowed; whether that is
+    worth a warning depends on the entry point (see warn_if_empty).
 
-    invalid = sorted(key for key in keys if not is_valid_key(product, key))
+    The error names the bad entries by position, never by value: the message
+    reaches a log or stderr, and a value in the wrong variable may be a
+    secret (an API token pasted into the allowlist).
+    """
+    entries = [key.strip() for key in value.split(",") if key.strip()]
+
+    invalid = [
+        position
+        for position, key in enumerate(entries, start=1)
+        if not is_valid_key(product, key)
+    ]
     if invalid:
+        positions = ", ".join(str(position) for position in invalid)
         msg = (
-            f"{env_var} contains invalid {product.value} keys: {', '.join(invalid)}. "
-            "Wildcards are not supported; list each key exactly."
+            f"{env_var} has invalid {product.value} keys at "
+            f"{'entry' if len(invalid) == 1 else 'entries'} {positions} "
+            f"(counting from 1). {_KEY_RULES[product]} Wildcards are not "
+            "supported; list each key exactly."
         )
         raise ValueError(msg)
 
-    if not keys:
-        logger.warning(
-            "%s has no entries -- every %s key will be denied.",
-            env_var,
-            product.value,
-        )
-    return keys
+    return frozenset(entries)
+
+
+_ENV_VARS = {
+    models.Product.JIRA: "RESOURCE_GUARD_ALLOWED_JIRA_PROJECTS",
+    models.Product.CONFLUENCE: "RESOURCE_GUARD_ALLOWED_CONFLUENCE_SPACES",
+}
+
+
+def warn_if_empty(source: "StaticAllowlistSource") -> None:
+    """On the HTTP server an empty list is usually a variable left empty by
+    accident, which locks every user out of that product -- so say so. (On
+    stdio, listing only one product is normal; the settings instead require
+    at least one list to be non-empty.)"""
+    for product, env_var in _ENV_VARS.items():
+        if not source.keys_for(product):
+            logger.warning(
+                "%s has no entries -- every %s key will be denied.",
+                env_var,
+                product.value,
+            )
 
 
 @dataclasses.dataclass(frozen=True)
@@ -118,7 +151,7 @@ class StaticAllowlistSource:
 
     @classmethod
     def from_csv(cls, jira_csv: str, confluence_csv: str) -> "StaticAllowlistSource":
-        return cls(
+        source = cls(
             parse_key_list(
                 jira_csv,
                 models.Product.JIRA,
@@ -130,6 +163,8 @@ class StaticAllowlistSource:
                 env_var="RESOURCE_GUARD_ALLOWED_CONFLUENCE_SPACES",
             ),
         )
+        warn_if_empty(source)
+        return source
 
     def keys_for(self, product: models.Product) -> frozenset[str]:
         if product is models.Product.JIRA:

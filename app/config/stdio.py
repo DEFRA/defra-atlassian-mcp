@@ -46,6 +46,17 @@ class StdioSettings(base.BaseAtlassianSettings):
         frozenset(), alias="RESOURCE_GUARD_ALLOWED_CONFLUENCE_SPACES"
     )
 
+    @pydantic.field_validator("site_url")
+    @classmethod
+    def _site_url_is_https(cls, value: pydantic.HttpUrl) -> pydantic.HttpUrl:
+        # Every request carries the email and token as basic auth; over
+        # http:// they would cross the network in the clear before any
+        # redirect to https could help.
+        if value.scheme != "https":
+            msg = "ATLASSIAN_SITE_URL must start with https://."
+            raise ValueError(msg)
+        return value
+
     @pydantic.field_validator("api_token")
     @classmethod
     def _token_not_blank(cls, value: pydantic.SecretStr) -> pydantic.SecretStr:

@@ -35,3 +35,13 @@ class AtlassianUnavailableError(Exception):
     Wraps the underlying httpx2.RequestError, distinct from AtlassianApiError
     which means Atlassian *did* respond, just with a non-2xx status.
     """
+
+
+class AtlassianMalformedResponseError(AtlassianUnavailableError):
+    """Raised when Atlassian answers 2xx but the body is not JSON (an HTML
+    maintenance or login page, a proxy's error page, ...).
+
+    A subclass of AtlassianUnavailableError because, to a caller, it is the
+    same thing: no usable answer came back. Every existing handler for an
+    unreachable Atlassian therefore covers it too.
+    """
