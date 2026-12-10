@@ -1,3 +1,5 @@
+import asyncio
+
 import httpx2
 import pytest
 
@@ -26,6 +28,22 @@ def _run(responses, jira="", confluence=""):
 
 def _ok(json=None):
     return httpx2.Response(200, json=json or {})
+
+
+def _html():
+    return httpx2.Response(200, text="<html>Down for maintenance</html>")
+
+
+class _HangingTransport(httpx2.AsyncBaseTransport):
+    """Never answers, like a host that accepts the connection and stalls."""
+
+    def __init__(self) -> None:
+        self.requests: list[httpx2.Request] = []
+
+    async def handle_async_request(self, request: httpx2.Request) -> httpx2.Response:
+        self.requests.append(request)
+        await asyncio.Event().wait()
+        raise AssertionError  # pragma: no cover
 
 
 class TestCredentials:
@@ -66,6 +84,36 @@ class TestCredentials:
             await check
 
         assert caplog.records
+
+    @pytest.mark.parametrize("failure", [httpx2.ConnectError("x"), _html()])
+    async def test_no_usable_answer_skips_the_key_probes(self, failure, caplog):
+        """An outage, or an HTML page in place of JSON, warns and continues
+        rather than spending a request per key."""
+        check, transport = _run([failure], jira="AICE,FARM", confluence="ENG")
+
+        with caplog.at_level("WARNING"):
+            await check
+
+        assert len(transport.requests) == 1
+        assert caplog.records
+
+
+class TestDeadline:
+    async def test_a_stalled_atlassian_cannot_hold_up_startup(self, caplog):
+        transport = _HangingTransport()
+        client = client_module.AtlassianClient(
+            http=httpx2.AsyncClient(transport=transport), auth=_Auth()
+        )
+        allowlist = guard.StaticAllowlistSource(frozenset({"FARM"}), frozenset())
+
+        with caplog.at_level("WARNING"):
+            await asyncio.wait_for(
+                startup_check.run(client, allowlist, deadline_seconds=0.05),
+                timeout=5,
+            )
+
+        assert len(transport.requests) == 1
+        assert "did not finish" in caplog.text
 
 
 class TestKeyProbes:
@@ -111,3 +159,17 @@ class TestKeyProbes:
             await check
 
         assert caplog.text == ""
+
+    @pytest.mark.parametrize(
+        "response",
+        [_html(), _ok(["not", "an", "object"]), _ok({"results": "nope"})],
+    )
+    async def test_a_malformed_spaces_response_warns_without_failing(
+        self, response, caplog
+    ):
+        check, _ = _run([_ok(), response], confluence="ENG")
+
+        with caplog.at_level("WARNING"):
+            await check
+
+        assert "ENG" in caplog.text

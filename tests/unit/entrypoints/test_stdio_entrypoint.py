@@ -99,6 +99,43 @@ class TestLoadSettings:
         assert "s3cret-token-value" not in str(exc_info.value)
         assert "ATLASSIAN_API_TOKEN_TYPE" in str(exc_info.value)
 
+    @pytest.mark.parametrize(
+        "allowlist_var",
+        [
+            "RESOURCE_GUARD_ALLOWED_JIRA_PROJECTS",
+            "RESOURCE_GUARD_ALLOWED_CONFLUENCE_SPACES",
+        ],
+    )
+    def test_never_echoes_a_value_pasted_into_an_allowlist(
+        self, monkeypatch, allowlist_var
+    ):
+        """A custom validator's message is not covered by include_input=False,
+        so the allowlist parser must not quote the keys it rejects -- one
+        could be the token pasted into the wrong variable."""
+        pasted = "pasted-into-the-wrong-variable"
+        monkeypatch.setenv("ATLASSIAN_SITE_URL", "https://example.atlassian.net")
+        monkeypatch.setenv("ATLASSIAN_EMAIL", "dev@example.com")
+        monkeypatch.setenv("ATLASSIAN_API_TOKEN", "x")
+        monkeypatch.setenv(allowlist_var, f"FARM,{pasted}")
+
+        with pytest.raises(entrypoint.ConfigError) as exc_info:
+            entrypoint.load_settings(None)
+
+        message = str(exc_info.value)
+        assert pasted not in message
+        assert allowlist_var in message
+        assert "entry 2" in message
+
+    def test_rejects_an_http_site_url(self, monkeypatch):
+        """Basic credentials must never be sent over plain http."""
+        monkeypatch.setenv("ATLASSIAN_SITE_URL", "http://example.atlassian.net")
+        monkeypatch.setenv("ATLASSIAN_EMAIL", "dev@example.com")
+        monkeypatch.setenv("ATLASSIAN_API_TOKEN", "x")
+        monkeypatch.setenv("RESOURCE_GUARD_ALLOWED_JIRA_PROJECTS", "FARM")
+
+        with pytest.raises(entrypoint.ConfigError, match="must start with https://"):
+            entrypoint.load_settings(None)
+
 
 class TestMain:
     def test_a_config_error_exits_2_with_the_message_on_stderr(self, capsys):

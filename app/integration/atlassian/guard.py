@@ -33,6 +33,14 @@ _KEY_PATTERNS = {
     models.Product.CONFLUENCE: re.compile(r"[A-Za-z0-9]+\Z"),
 }
 
+_KEY_RULES = {
+    models.Product.JIRA: (
+        "A Jira project key is an upper-case letter followed by upper-case "
+        "letters, digits or underscores."
+    ),
+    models.Product.CONFLUENCE: "A Confluence space key is letters and digits only.",
+}
+
 
 class ForbiddenResourceError(Exception):
     """Raised by an AccessPolicy to deny access to a project or space for a
@@ -85,18 +93,29 @@ def parse_key_list(
     is rejected with ValueError rather than silently never matching, so a
     typo is caught at startup. An empty list is allowed; whether that is
     worth a warning depends on the entry point (see warn_if_empty).
-    """
-    keys = frozenset(key.strip() for key in value.split(",") if key.strip())
 
-    invalid = sorted(key for key in keys if not is_valid_key(product, key))
+    The error names the bad entries by position, never by value: the message
+    reaches a log or stderr, and a value in the wrong variable may be a
+    secret (an API token pasted into the allowlist).
+    """
+    entries = [key.strip() for key in value.split(",") if key.strip()]
+
+    invalid = [
+        position
+        for position, key in enumerate(entries, start=1)
+        if not is_valid_key(product, key)
+    ]
     if invalid:
+        positions = ", ".join(str(position) for position in invalid)
         msg = (
-            f"{env_var} contains invalid {product.value} keys: {', '.join(invalid)}. "
-            "Wildcards are not supported; list each key exactly."
+            f"{env_var} has invalid {product.value} keys at "
+            f"{'entry' if len(invalid) == 1 else 'entries'} {positions} "
+            f"(counting from 1). {_KEY_RULES[product]} Wildcards are not "
+            "supported; list each key exactly."
         )
         raise ValueError(msg)
 
-    return keys
+    return frozenset(entries)
 
 
 _ENV_VARS = {

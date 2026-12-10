@@ -43,7 +43,8 @@ async def get_json(
     params: dict[str, Any] | None = None,
 ) -> Any:
     """GET a URL and return the decoded JSON body, translating transport
-    failures and non-2xx responses into the errors module's exceptions.
+    failures, non-2xx responses and non-JSON bodies into the errors module's
+    exceptions.
 
     Shared with callers outside the product services (the OAuth connection
     test) so the no-vendor-detail-escapes rule is enforced in one place.
@@ -62,4 +63,8 @@ async def get_json(
     except httpx2.HTTPStatusError as exc:
         raise errors.AtlassianApiError(response.status_code) from exc
 
-    return response.json()
+    try:
+        return response.json()
+    except ValueError as exc:  # json.JSONDecodeError, or a bad charset
+        msg = "Atlassian returned a response that is not JSON."
+        raise errors.AtlassianMalformedResponseError(msg) from exc

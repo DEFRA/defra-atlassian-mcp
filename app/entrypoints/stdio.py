@@ -99,7 +99,12 @@ def load_settings(env_file: pathlib.Path | None) -> stdio_config.StdioSettings:
 
 def _describe(exc: pydantic.ValidationError, env_file: pathlib.Path | None) -> str:
     """List what is wrong without echoing any input value -- one of them may
-    be the API token."""
+    be the API token.
+
+    include_input=False drops Pydantic's own copy of the input. It cannot
+    scrub a validator's message, so the project's validators (the settings
+    classes, guard.parse_key_list) write messages that never contain the
+    value they reject."""
     problems = []
     for error in exc.errors(include_input=False, include_url=False):
         field = ".".join(str(part) for part in error["loc"])

@@ -101,6 +101,7 @@ class TestResolveCloudId:
             httpx2.Response(200, json={}),
             httpx2.Response(200, json={"cloudId": ""}),
             httpx2.Response(200, json=["not", "an", "object"]),
+            httpx2.Response(200, text="<html>Down for maintenance</html>"),
             httpx2.ConnectError("nope"),
         ],
     )

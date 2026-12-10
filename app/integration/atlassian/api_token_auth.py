@@ -95,6 +95,12 @@ async def resolve_cloud_id(http: httpx2.AsyncClient, site_url: str) -> str:
             "Check ATLASSIAN_SITE_URL."
         )
         raise CloudIdLookupError(msg) from exc
+    except errors.AtlassianMalformedResponseError as exc:
+        msg = (
+            f"{site_url}/_edge/tenant_info did not return JSON. "
+            "Check ATLASSIAN_SITE_URL points at an Atlassian Cloud site."
+        )
+        raise CloudIdLookupError(msg) from exc
     except errors.AtlassianUnavailableError as exc:
         msg = f"Could not reach {site_url} to look up its cloud id."
         raise CloudIdLookupError(msg) from exc
