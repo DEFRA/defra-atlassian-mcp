@@ -1,9 +1,8 @@
 # Set default values for build arguments
-ARG PARENT_VERSION=2.2.1-python3.14.3
 ARG PORT=8085
 ARG PORT_DEBUG=8086
 
-FROM defradigital/python-development:${PARENT_VERSION} AS development
+FROM defradigital/python-development:2.2.1-python3.14.3 AS development
 
 ENV PATH="/home/nonroot/.venv/bin:${PATH}"
 ENV LOG_CONFIG="logging-dev.json"
@@ -30,7 +29,7 @@ ENTRYPOINT [ "atlassian-mcp-http"]
 # The base development image with nothing installed, used only as the source
 # of the uv binary. Mounting uv from `development` instead would force that
 # whole stage (http extra and dev group) to build first.
-FROM defradigital/python-development:${PARENT_VERSION} AS uv
+FROM defradigital/python-development:2.2.1-python3.14.3 AS uv
 
 # stdio MCP server for a local MCP client: core dependencies only (no http
 # extra), no port, no curl. Build with --target stdio and run with
@@ -39,7 +38,7 @@ FROM defradigital/python-development:${PARENT_VERSION} AS uv
 #
 # Must stay ABOVE the production stage: the CDP build action builds the last
 # stage in this file, which has to remain the HTTP server.
-FROM defradigital/python:${PARENT_VERSION} AS stdio
+FROM defradigital/python:2.2.1-python3.14.3 AS stdio
 
 ENV PATH="/home/nonroot/.venv/bin:${PATH}"
 
@@ -56,7 +55,7 @@ RUN --mount=type=cache,target=/home/nonroot/.cache/uv,uid=1000,gid=1000 \
 
 ENTRYPOINT [ "atlassian-mcp" ]
 
-FROM defradigital/python:${PARENT_VERSION} AS production
+FROM defradigital/python:2.2.1-python3.14.3 AS production
 
 ENV PATH="/home/nonroot/.venv/bin:${PATH}"
 ENV LOG_CONFIG="logging.json"
