@@ -24,9 +24,9 @@ def main() -> None:
             raise
         print(  # logging is not configured yet
             f"atlassian-mcp-http: {missing} is not installed. The HTTP server "
-            "needs the 'http' extra, e.g. `uv sync --extra http` or "
-            "`pip install 'atlassian-mcp[http]'`. For the local stdio server, "
-            "run `atlassian-mcp` instead.",
+            "needs the 'http' extra: run `uv sync --extra http` from a "
+            "checkout of the repository. For the local stdio server, run "
+            "`atlassian-mcp` instead.",
             file=sys.stderr,
         )
         sys.exit(1)

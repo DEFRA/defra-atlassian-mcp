@@ -27,6 +27,11 @@ EXPOSE ${PORT} ${PORT_DEBUG}
 
 ENTRYPOINT [ "atlassian-mcp-http"]
 
+# The base development image with nothing installed, used only as the source
+# of the uv binary. Mounting uv from `development` instead would force that
+# whole stage (http extra and dev group) to build first.
+FROM defradigital/python-development:${PARENT_VERSION} AS uv
+
 # stdio MCP server for a local MCP client: core dependencies only (no http
 # extra), no port, no curl. Build with --target stdio and run with
 # `docker run -i --rm --env-file <file> <image>` -- -i keeps stdin open, and
@@ -46,7 +51,7 @@ COPY --chown=nonroot:nonroot uv.lock .
 COPY --chown=nonroot:nonroot app/ ./app/
 
 RUN --mount=type=cache,target=/home/nonroot/.cache/uv,uid=1000,gid=1000 \
-    --mount=from=development,source=/home/nonroot/.local/bin/uv,target=/home/nonroot/.local/bin/uv \
+    --mount=from=uv,source=/home/nonroot/.local/bin/uv,target=/home/nonroot/.local/bin/uv \
     uv sync --locked --compile-bytecode --link-mode=copy --no-dev
 
 ENTRYPOINT [ "atlassian-mcp" ]
