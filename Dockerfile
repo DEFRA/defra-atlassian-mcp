@@ -24,7 +24,7 @@ ARG PORT_DEBUG=8086
 ENV PORT=${PORT}
 EXPOSE ${PORT} ${PORT_DEBUG}
 
-ENTRYPOINT [ "atlassian-mcp-http"]
+ENTRYPOINT [ "defra-atlassian-mcp-http"]
 
 # The base development image with nothing installed, used only as the source
 # of the uv binary. Mounting uv from `development` instead would force that
@@ -53,7 +53,7 @@ RUN --mount=type=cache,target=/home/nonroot/.cache/uv,uid=1000,gid=1000 \
     --mount=from=uv,source=/home/nonroot/.local/bin/uv,target=/home/nonroot/.local/bin/uv \
     uv sync --locked --compile-bytecode --link-mode=copy --no-dev
 
-ENTRYPOINT [ "atlassian-mcp" ]
+ENTRYPOINT [ "defra-atlassian-mcp" ]
 
 FROM defradigital/python:2.2.1-python3.14.3 AS production
 
@@ -85,4 +85,4 @@ ARG PORT
 ENV PORT=${PORT}
 EXPOSE ${PORT}
 
-ENTRYPOINT [ "atlassian-mcp-http"]
+ENTRYPOINT [ "defra-atlassian-mcp-http"]
