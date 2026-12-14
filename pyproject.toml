@@ -8,9 +8,9 @@ requires-python = ">=3.13"
 # Everything only the HTTP server uses is in the "http" extra below.
 dependencies = [
     "dishka==1.10.1",
-    "fastmcp==4.2.6",
-    "httpx2==2.16.2",
-    "pydantic-settings==2.16.3",
+    "fastmcp==4.2.7",
+    "httpx2==2.18.0",
+    "pydantic-settings==2.16.4",
     "truststore==0.10.5",
 ]
 
@@ -20,7 +20,7 @@ dependencies = [
 http = [
     "asgi-logger==0.1.0",
     "ecs-logging==2.3.0",
-    "fastapi==0.165.0",
+    "fastapi==0.165.2",
     "pymongo[aws,encryption,snappy,zstd]==4.20.2",
     "uvicorn==0.55.0",
 ]
