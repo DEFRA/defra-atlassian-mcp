@@ -12,7 +12,7 @@ _EXPECTED_SCHEMAS = {
     "list_spaces": set(),
     "list_allowed_keys": set(),
     "search_jira_issues": {"project_key", "text", "status", "limit"},
-    "get_jira_issue": {"issue_key"},
+    "get_jira_issue": {"issue_key", "comment_limit"},
     "list_confluence_pages": {"space_key", "query", "limit"},
     "get_confluence_page": {"space_key", "page_id"},
 }

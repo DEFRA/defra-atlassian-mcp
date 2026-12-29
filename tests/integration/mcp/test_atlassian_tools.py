@@ -63,10 +63,13 @@ class TestJira:
 
         assert result.content[0].text == "No issues matched in FARM."
 
-    async def test_get_issue_renders_the_adf_description_as_text(self):
+    async def test_get_issue_renders_the_description_and_comments_as_text(self):
         async with test_app.mcp_client(
             atlassian_token="atlassian-tok",
-            responses=[httpx2.Response(200, json=_ISSUE)],
+            responses=[
+                httpx2.Response(200, json=_ISSUE),
+                httpx2.Response(200, json=vendor.comments(vendor.comment())),
+            ],
         ) as (client, _overrides, _user_id):
             result = await client.call_tool("get_jira_issue", {"issue_key": "FARM-1"})
 
@@ -74,6 +77,8 @@ class TestJira:
         assert "# FARM-1 Fix the gate" in text
         assert "Status: Done" in text
         assert "The gate is broken." in text
+        assert "## Comments (1)" in text
+        assert "Ordered a new hinge." in text
 
     async def test_a_key_that_is_not_an_issue_key_is_refused(self):
         """The project the guard checks comes from the key's own prefix, so a

@@ -84,9 +84,10 @@ async def get_jira_issue(
     issue_key: str,
     _ctx: fastmcp.Context,
     jira: dishka.FromDishka[jira_module.JiraService],
+    comment_limit: int = jira_module.DEFAULT_COMMENT_LIMIT,
 ) -> str:
-    """Return one Jira issue's fields and description, given its key (e.g. FARM-123)."""
-    return await jira.get_issue(issue_key)
+    """Return one Jira issue's fields, description and newest comments, given its key (e.g. FARM-123). comment_limit is how many comments to include, from 0 (none) to 100."""
+    return await jira.get_issue(issue_key, comment_limit=comment_limit)
 
 
 @dishka_inject.inject
