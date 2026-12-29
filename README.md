@@ -45,7 +45,7 @@ chmod 600 ~/.config/defra-atlassian-mcp/.env
 | `ATLASSIAN_SITE_URL` | yes | Your site, e.g. `https://your-site.atlassian.net` |
 | `ATLASSIAN_EMAIL` | yes | The email address of the Atlassian account that owns the token |
 | `ATLASSIAN_API_TOKEN` | yes | An [API token](https://id.atlassian.com/manage-profile/security/api-tokens) |
-| `ATLASSIAN_API_TOKEN_TYPE` | no | `classic` (default) or `scoped`. Scoped tokens go through `api.atlassian.com`; the site's cloud id is looked up from the site URL at startup |
+| `ATLASSIAN_API_TOKEN_TYPE` | no | `classic` (default) or `scoped`. Scoped tokens go through `api.atlassian.com`; the site's cloud id is looked up from the site URL at startup. A scoped token also needs permission to read Jira comments (`read:jira-work` covers it), or `get_jira_issue` returns issues without them |
 | `RESOURCE_GUARD_ALLOWED_JIRA_PROJECTS` | one of these two | Comma-separated Jira project keys, e.g. `FARM,AICE` |
 | `RESOURCE_GUARD_ALLOWED_CONFLUENCE_SPACES` | one of these two | Comma-separated Confluence space keys, e.g. `ENG` |
 | `ATLASSIAN_SKIP_STARTUP_CHECK` | no | `true` to skip the startup credential check (e.g. offline) |
@@ -261,7 +261,7 @@ Both entry points expose the four Jira and Confluence tools below. On the HTTP s
 - **`list_spaces()`** — HTTP only. Lists the spaces and project keys the caller has requested, with the approval status of each for Jira and Confluence. The natural first call in `allow_list` mode: it tells an agent what it is allowed to read.
 - **`list_allowed_keys()`** — stdio, and HTTP in `config_list` mode. Lists the Jira project keys and Confluence space keys in the configured allowlist.
 - **`search_jira_issues(project_key, text=None, status=None, limit=25)`** — Searches issues in a project, most recently updated first. JQL is built server-side; the caller never supplies it.
-- **`get_jira_issue(issue_key)`** — Returns one issue's fields and description. The key must be exactly `PROJECT-123`; anything else is refused before any call. The allowlist is checked against the key's prefix (`FARM-123` → `FARM`), and the project on the returned issue is checked again, because Jira resolves the old key of a moved issue to its new project.
+- **`get_jira_issue(issue_key, comment_limit=20)`** — Returns one issue's fields, description and newest comments, oldest of those first. `comment_limit` is capped at 100, and `0` leaves comments out. Comments restricted to a role or group, or internal to Jira Service Management, are labelled, and appear only if the Atlassian account can see them. If only the comments cannot be loaded, the issue is still returned with a line saying so. The key must be exactly `PROJECT-123`; anything else is refused before any call. The allowlist is checked against the key's prefix (`FARM-123` → `FARM`), and the project on the returned issue is checked again, because Jira resolves the old key of a moved issue to its new project.
 - **`list_confluence_pages(space_key, query=None, limit=25)`** — Lists pages in a space, most recently modified first.
 - **`get_confluence_page(space_key, page_id)`** — Returns one page's content as text. The space key is a parameter so the allowlist can be checked before the page is fetched; the page is then verified to actually live in that space. The page id must be digits.
 

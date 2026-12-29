@@ -2,6 +2,8 @@
 faithful: an LLM reading an issue or a page wants the words, the headings
 and the list structure, not the mark spans."""
 
+import pytest
+
 from app.integration.atlassian.content import adf
 
 
@@ -77,6 +79,12 @@ class TestRender:
         )
 
         assert adf.render(document) == "ask @Dev User"
+
+    @pytest.mark.parametrize("card", ["inlineCard", "blockCard", "embedCard"])
+    def test_renders_a_smart_link_as_its_url(self, card):
+        document = _doc({"type": card, "attrs": {"url": "https://example.com/a"}})
+
+        assert adf.render(document) == "https://example.com/a"
 
     def test_keeps_the_words_of_an_unrecognised_node(self):
         """New ADF node types appear over time. Losing the formatting is

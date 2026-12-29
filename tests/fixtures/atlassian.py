@@ -87,6 +87,38 @@ def issue(
     return payload
 
 
+def comment(
+    text: str = "Ordered a new hinge.",
+    *,
+    author: str = "Dev User",
+    created: str = "2026-08-20T09:00:00.000+0000",
+    **overrides: Any,
+) -> dict[str, Any]:
+    """NOT cassette-backed: taken from the Comment schema in Atlassian's
+    published REST v3 OpenAPI document."""
+    payload: dict[str, Any] = {
+        "id": "10001",
+        "author": {"displayName": author},
+        "body": adf_document(text),
+        "created": created,
+        "updated": created,
+        "jsdPublic": True,
+    }
+    payload.update(overrides)
+    return payload
+
+
+def comments(*items: dict[str, Any], total: int | None = None) -> dict[str, Any]:
+    """NOT cassette-backed, as for comment(). Pass items newest first, the
+    order the service asks for."""
+    return {
+        "startAt": 0,
+        "maxResults": 20,
+        "total": len(items) if total is None else total,
+        "comments": list(items),
+    }
+
+
 def search_results(*issues: dict[str, Any]) -> dict[str, Any]:
     return {"issues": list(issues)}
 

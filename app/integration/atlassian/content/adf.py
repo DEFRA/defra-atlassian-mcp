@@ -11,6 +11,9 @@ from typing import Any
 
 _BULLET = "- "
 _MAX_HEADING_LEVEL = 6
+# Nodes with no children, whose words are in their attributes. The cards are
+# pasted links, which Atlassian's editor turns into "smart links".
+_ATTRIBUTE_NODES = {"mention", "emoji", "inlineCard", "blockCard", "embedCard"}
 
 
 def render(node: Any) -> str:
@@ -52,9 +55,11 @@ def _render_node(node: dict[str, Any], depth: int) -> str:
     if node_type == "rule":
         return "---\n"
 
-    if node_type in {"mention", "emoji"}:
+    if node_type in _ATTRIBUTE_NODES:
         attrs = node.get("attrs", {})
-        return str(attrs.get("text") or attrs.get("shortName") or "")
+        return str(
+            attrs.get("text") or attrs.get("shortName") or attrs.get("url") or ""
+        )
 
     if node_type == "paragraph":
         return f"{_render_children(node, depth, '')}\n"

@@ -11,6 +11,7 @@ from tests.fixtures import atlassian as vendor
 
 _ISSUE = vendor.issue()
 _NO_ISSUES = httpx2.Response(200, json=vendor.search_results())
+_NO_COMMENTS = httpx2.Response(200, json=vendor.comments())
 
 
 class _DenyingPolicy:
@@ -124,12 +125,13 @@ class TestGetIssue:
         """The project comes from the key's own prefix, which Jira
         guarantees, rather than from anything the caller asserts."""
         policy = _DenyingPolicy()
-        service, _ = _make_service([], policy=policy)
+        service, transport = _make_service([], policy=policy)
 
         with pytest.raises(guard_module.ForbiddenResourceError):
             await service.get_issue("FARM-123")
 
         assert policy.asked == [(models.Product.JIRA, "FARM")]
+        assert transport.requests == []
 
     async def test_rejects_a_key_with_no_project_prefix(self):
         service, transport = _make_service([])
@@ -168,7 +170,7 @@ class TestGetIssue:
 
     async def test_accepts_underscores_and_digits_in_the_project(self):
         service, transport = _make_service(
-            [httpx2.Response(200, json=vendor.issue("FARM_2-10"))]
+            [httpx2.Response(200, json=vendor.issue("FARM_2-10")), _NO_COMMENTS]
         )
 
         result = await service.get_issue("FARM_2-10")
@@ -181,7 +183,9 @@ class TestGetIssue:
         )
 
     async def test_asks_jira_for_the_project_field(self):
-        service, transport = _make_service([httpx2.Response(200, json=_ISSUE)])
+        service, transport = _make_service(
+            [httpx2.Response(200, json=_ISSUE), _NO_COMMENTS]
+        )
 
         await service.get_issue("FARM-1")
 
@@ -193,12 +197,13 @@ class TestGetIssue:
         project, so FARM-1 can come back as OTHER-9. The policy only checked
         FARM, so the issue must not be returned."""
         moved = vendor.issue("OTHER-9")
-        service, _ = _make_service([httpx2.Response(200, json=moved)])
+        service, transport = _make_service([httpx2.Response(200, json=moved)])
 
         with pytest.raises(jira_module.IssueNotFoundError) as exc_info:
             await service.get_issue("FARM-1")
 
         assert "Fix the gate" not in str(exc_info.value)
+        assert len(transport.requests) == 1  # its comments were never requested
 
     async def test_refuses_an_issue_with_no_project_in_the_response(self):
         """Fail closed: if the project cannot be confirmed, the issue is not
@@ -211,12 +216,164 @@ class TestGetIssue:
             await service.get_issue("FARM-1")
 
     async def test_renders_the_issue_fields(self):
-        service, _ = _make_service([httpx2.Response(200, json=_ISSUE)])
+        service, _ = _make_service([httpx2.Response(200, json=_ISSUE), _NO_COMMENTS])
 
         result = await service.get_issue("FARM-1")
 
         assert "# FARM-1 Fix the gate" in result
         assert "Status: Done" in result
+
+
+def _service_with_comments(response):
+    """The last response answers the project check made after comments arrive."""
+    issue = httpx2.Response(200, json=_ISSUE)
+    return _make_service([issue, response, httpx2.Response(200, json=_ISSUE)])
+
+
+class TestIssueComments:
+    async def test_asks_for_the_newest_comments_on_the_issue(self):
+        service, transport = _service_with_comments(_NO_COMMENTS)
+
+        await service.get_issue("FARM-1")
+
+        url = transport.requests[1].url
+        assert url.path.endswith("/rest/api/3/issue/FARM-1/comment")
+        assert url.params["orderBy"] == "-created"
+        assert url.params["maxResults"] == "20"
+
+    async def test_clamps_an_absurd_limit(self):
+        service, transport = _service_with_comments(_NO_COMMENTS)
+
+        await service.get_issue("FARM-1", comment_limit=5000)
+
+        assert transport.requests[1].url.params["maxResults"] == "100"
+
+    @pytest.mark.parametrize("comment_limit", [0, -1])
+    async def test_a_limit_below_one_skips_the_comments_call(self, comment_limit):
+        service, transport = _make_service([httpx2.Response(200, json=_ISSUE)])
+
+        result = await service.get_issue("FARM-1", comment_limit=comment_limit)
+
+        assert "Comments" not in result
+        assert len(transport.requests) == 1
+
+    async def test_renders_the_thread_oldest_first(self):
+        newer = vendor.comment(
+            "Fitted.", author="Second Person", created="2026-08-21T10:00:00.000+0000"
+        )
+        older = vendor.comment("Ordered a hinge.")
+        service, _ = _service_with_comments(
+            httpx2.Response(200, json=vendor.comments(newer, older))
+        )
+
+        result = await service.get_issue("FARM-1")
+
+        assert result.endswith(
+            "\n\n## Comments (2)\n\n"
+            "### Dev User, 2026-08-20T09:00:00.000+0000\nOrdered a hinge.\n\n"
+            "### Second Person, 2026-08-21T10:00:00.000+0000\nFitted."
+        )
+
+    async def test_says_when_older_comments_were_left_out(self):
+        service, _ = _service_with_comments(
+            httpx2.Response(200, json=vendor.comments(vendor.comment(), total=57))
+        )
+
+        result = await service.get_issue("FARM-1", comment_limit=1)
+
+        assert "## Comments (newest 1 of 57)" in result
+
+    async def test_says_when_there_are_no_comments(self):
+        service, _ = _service_with_comments(_NO_COMMENTS)
+
+        result = await service.get_issue("FARM-1")
+
+        assert result.endswith("## Comments\nNo comments.")
+
+    @pytest.mark.parametrize(
+        ("overrides", "label"),
+        [
+            ({"updated": "2026-08-22T09:00:00.000+0000"}, "(edited)"),
+            (
+                {"visibility": {"type": "role", "value": "Administrators"}},
+                "(restricted to role Administrators)",
+            ),
+            ({"jsdPublic": False}, "(internal)"),
+        ],
+    )
+    async def test_labels_edited_and_non_public_comments(self, overrides, label):
+        service, _ = _service_with_comments(
+            httpx2.Response(200, json=vendor.comments(vendor.comment(**overrides)))
+        )
+
+        result = await service.get_issue("FARM-1")
+
+        assert f"### Dev User, 2026-08-20T09:00:00.000+0000 {label}\n" in result
+
+    async def test_renders_a_comment_with_no_author_or_text(self):
+        bare = vendor.comment(body=None)
+        bare["author"] = None
+        service, _ = _service_with_comments(
+            httpx2.Response(200, json=vendor.comments(bare))
+        )
+
+        result = await service.get_issue("FARM-1")
+
+        assert "### Unknown author, " in result
+        assert result.endswith("(no text content)")
+
+    @pytest.mark.parametrize(
+        ("failure", "reason"),
+        [
+            (httpx2.Response(403), "status 403"),
+            (httpx2.ConnectError("nope"), "unreachable"),
+        ],
+    )
+    async def test_a_failed_comments_call_still_returns_the_issue(
+        self, failure, reason
+    ):
+        service, _ = _service_with_comments(failure)
+
+        result = await service.get_issue("FARM-1")
+
+        assert "# FARM-1 Fix the gate" in result
+        assert "Comments could not be loaded" in result
+        assert reason in result
+
+
+class TestIssueMovedWhileReadingComments:
+    async def test_refuses_an_issue_that_moved_before_its_comments_were_read(self):
+        """The comments request resolves the old key too, so comments from
+        the new project could come back after the first check passed."""
+        service, transport = _make_service(
+            [
+                httpx2.Response(200, json=_ISSUE),
+                httpx2.Response(200, json=vendor.comments(vendor.comment("Secret."))),
+                httpx2.Response(200, json=vendor.issue("OTHER-9")),
+            ]
+        )
+
+        with pytest.raises(jira_module.IssueNotFoundError) as exc_info:
+            await service.get_issue("FARM-1")
+
+        assert "Secret." not in str(exc_info.value)
+        assert transport.requests[2].url.path.endswith("/rest/api/3/issue/FARM-1")
+        assert transport.requests[2].url.params["fields"] == "project"
+
+    async def test_leaves_comments_out_when_the_project_cannot_be_checked(self):
+        service, _ = _make_service(
+            [
+                httpx2.Response(200, json=_ISSUE),
+                httpx2.Response(200, json=vendor.comments(vendor.comment("Secret."))),
+                httpx2.Response(404),
+            ]
+        )
+
+        result = await service.get_issue("FARM-1")
+
+        assert "# FARM-1 Fix the gate" in result
+        assert "Comments could not be loaded" in result
+        assert "Secret." not in result
 
 
 class TestErrorTranslation:
