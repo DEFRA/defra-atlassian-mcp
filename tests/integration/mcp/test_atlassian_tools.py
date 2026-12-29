@@ -69,6 +69,7 @@ class TestJira:
             responses=[
                 httpx2.Response(200, json=_ISSUE),
                 httpx2.Response(200, json=vendor.comments(vendor.comment())),
+                httpx2.Response(200, json=_ISSUE),
             ],
         ) as (client, _overrides, _user_id):
             result = await client.call_tool("get_jira_issue", {"issue_key": "FARM-1"})

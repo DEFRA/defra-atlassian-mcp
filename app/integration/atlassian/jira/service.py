@@ -84,7 +84,8 @@ class JiraService:
         the returned issue is compared with the one that was checked, and a
         mismatch is reported as not found rather than leaking the issue.
         Comments carry no project of their own, so they are only requested
-        once that check has passed.
+        once that check has passed, and the project is checked again after
+        they arrive, in case the issue moved between the two requests.
         """
         project_key = project_key_of(issue_key)
         await self._policy.check(models.Product.JIRA, project_key)
@@ -95,28 +96,36 @@ class JiraService:
             params={"fields": _ISSUE_FIELDS},
         )
 
-        if _field(payload, "project", "key") != project_key:
-            msg = f"{issue_key} is not an issue in {project_key}."
-            raise IssueNotFoundError(msg)
+        _check_project(payload, issue_key, project_key)
 
         rendered = _render_issue(payload)
         limit = max(0, min(comment_limit, _MAX_COMMENT_LIMIT))
         if limit == 0:
             return rendered
 
-        comments = await self._comments_section(issue_key, limit)
+        comments = await self._comments_section(issue_key, project_key, limit)
         return f"{rendered}\n\n{comments}"
 
-    async def _comments_section(self, issue_key: str, limit: int) -> str:
+    async def _comments_section(
+        self, issue_key: str, project_key: str, limit: int
+    ) -> str:
         """The comments, or a line saying why they are missing. A failure
         here does not lose the issue: a scoped API token may be able to read
-        issues but not comments."""
+        issues but not comments. If the project cannot be read again, the
+        comments are left out; if it has changed, the issue is refused."""
         try:
             payload = await self._client.get(
                 models.Product.JIRA,
                 f"/rest/api/3/issue/{issue_key}/comment",
                 params={"orderBy": "-created", "maxResults": limit},
             )
+            if payload.get("comments"):
+                issue = await self._client.get(
+                    models.Product.JIRA,
+                    f"/rest/api/3/issue/{issue_key}",
+                    params={"fields": "project"},
+                )
+                _check_project(issue, issue_key, project_key)
         except errors.AtlassianApiError as err:
             return (
                 "## Comments\nComments could not be loaded "
@@ -128,6 +137,12 @@ class JiraService:
             )
 
         return _render_comments(payload)
+
+
+def _check_project(issue: dict[str, Any], issue_key: str, project_key: str) -> None:
+    if _field(issue, "project", "key") != project_key:
+        msg = f"{issue_key} is not an issue in {project_key}."
+        raise IssueNotFoundError(msg)
 
 
 def project_key_of(issue_key: str) -> str:

@@ -225,7 +225,9 @@ class TestGetIssue:
 
 
 def _service_with_comments(response):
-    return _make_service([httpx2.Response(200, json=_ISSUE), response])
+    """The last response answers the project check made after comments arrive."""
+    issue = httpx2.Response(200, json=_ISSUE)
+    return _make_service([issue, response, httpx2.Response(200, json=_ISSUE)])
 
 
 class TestIssueComments:
@@ -337,6 +339,41 @@ class TestIssueComments:
         assert "# FARM-1 Fix the gate" in result
         assert "Comments could not be loaded" in result
         assert reason in result
+
+
+class TestIssueMovedWhileReadingComments:
+    async def test_refuses_an_issue_that_moved_before_its_comments_were_read(self):
+        """The comments request resolves the old key too, so comments from
+        the new project could come back after the first check passed."""
+        service, transport = _make_service(
+            [
+                httpx2.Response(200, json=_ISSUE),
+                httpx2.Response(200, json=vendor.comments(vendor.comment("Secret."))),
+                httpx2.Response(200, json=vendor.issue("OTHER-9")),
+            ]
+        )
+
+        with pytest.raises(jira_module.IssueNotFoundError) as exc_info:
+            await service.get_issue("FARM-1")
+
+        assert "Secret." not in str(exc_info.value)
+        assert transport.requests[2].url.path.endswith("/rest/api/3/issue/FARM-1")
+        assert transport.requests[2].url.params["fields"] == "project"
+
+    async def test_leaves_comments_out_when_the_project_cannot_be_checked(self):
+        service, _ = _make_service(
+            [
+                httpx2.Response(200, json=_ISSUE),
+                httpx2.Response(200, json=vendor.comments(vendor.comment("Secret."))),
+                httpx2.Response(404),
+            ]
+        )
+
+        result = await service.get_issue("FARM-1")
+
+        assert "# FARM-1 Fix the gate" in result
+        assert "Comments could not be loaded" in result
+        assert "Secret." not in result
 
 
 class TestErrorTranslation:
